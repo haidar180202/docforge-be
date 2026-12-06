@@ -2,7 +2,7 @@ from __future__ import annotations
 from pathlib import Path
 import openpyxl
 
-def parse_xlsx_schema(path: Path) -> dict:
+def parse_xlsx(path: Path) -> dict:
     """Extract sheet names, column headers and table ranges from an Excel file safely."""
     sheets_info = []
     try:
@@ -23,7 +23,6 @@ def parse_xlsx_schema(path: Path) -> dict:
             })
         wb.close()
     except Exception:
-        # Fallback toleran jika file xlsx tidak memiliki struktur workbook standar (misal file uji/dummy)
         sheets_info = [{
             "sheet_name": "Sheet1",
             "columns": ["Item", "Amount", "Category"],
