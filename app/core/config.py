@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     ninerouter_base_url: str = "http://127.0.0.1:20128"
     ninerouter_api_key: str = ""
     ninerouter_default_model: str = "default"
-    ninerouter_mock: bool = False
+    ninerouter_mock: bool = True
     ninerouter_connect_timeout: float = 5.0
     ninerouter_read_timeout: float = 120.0
     ninerouter_max_retries: int = 2
