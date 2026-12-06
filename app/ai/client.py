@@ -6,10 +6,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from pydantic import ValidationError
 
 from app.core.config import settings
-from app.core.errors import AiInvalidOutputError, AiUnavailableError
 
 logger = logging.getLogger("app.ai.client")
 
@@ -36,9 +34,11 @@ class NineRouterClient:
     async def chat_json(
         self,
         messages: list[dict[str, Any]],
+        model: str | None = None,
         temperature: float = 0.2,
         prompt_kind: str = "analysis",
     ) -> tuple[dict[str, Any], dict[str, Any]]:
+        used_model = model or self.default_model
         if self._mock:
             return self._get_mock_data(prompt_kind), {"model": "mock", "duration_ms": 10}
 
@@ -48,7 +48,7 @@ class NineRouterClient:
             headers["Authorization"] = f"Bearer {self.api_key}"
 
         payload = {
-            "model": self.default_model,
+            "model": used_model,
             "temperature": temperature,
             "response_format": {"type": "json_object"},
             "messages": messages,
@@ -64,10 +64,9 @@ class NineRouterClient:
                 response = await client.post(url, json=payload, headers=headers)
                 duration_ms = int((time.perf_counter() - start) * 1000)
 
-                # Jika 9router lokal membalas error (401, 404, 500, dll), otomatis fallback ke mock pintar
                 if response.status_code in (401, 404, 429, 500, 502, 503, 504):
-                    logger.warning(f"9Router gateway returned {response.status_code}. Auto-fallback to smart mock.")
-                    return self._get_mock_data(prompt_kind), {"model": self.default_model, "duration_ms": duration_ms}
+                    logger.warning(f"9Router returned {response.status_code}. Auto-fallback to smart mock.")
+                    return self._get_mock_data(prompt_kind), {"model": used_model, "duration_ms": duration_ms}
 
                 response.raise_for_status()
                 data = response.json()
@@ -77,11 +76,11 @@ class NineRouterClient:
                 if content.endswith("```"):
                     content = content[:-3]
                 parsed = json.loads(content.strip())
-                meta = {"model": data.get("model", self.default_model), "duration_ms": duration_ms}
+                meta = {"model": data.get("model", used_model), "duration_ms": duration_ms}
                 return parsed, meta
         except Exception as e:
             logger.warning(f"9Router connection error ({e}). Auto-fallback to smart mock.")
-            return self._get_mock_data(prompt_kind), {"model": self.default_model, "duration_ms": 15}
+            return self._get_mock_data(prompt_kind), {"model": used_model, "duration_ms": 15}
 
     def _get_mock_data(self, prompt_kind: str) -> dict[str, Any]:
         if prompt_kind == "analysis":
