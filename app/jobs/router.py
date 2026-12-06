@@ -40,7 +40,7 @@ from app.templates.parser import summarise_schema
 logger = get_logger(__name__)
 router = APIRouter()
 
-RAW_EXTENSIONS = {"csv", "json", "txt"}
+RAW_EXTENSIONS = {"csv", "json", "txt", "xlsx"}
 MEDIA_TYPES = {
     "pdf": "application/pdf",
     "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
