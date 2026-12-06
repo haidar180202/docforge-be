@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     ninerouter_max_retries: int = 2
     ninerouter_mock_fixtures_dir: str = "tests/fixtures/ai"
 
-    cors_allowed_origins: str = "http://localhost:3000"
+    cors_allowed_origins: str = "http://localhost:3000,http://localhost:3001"
 
     ai_max_repair_attempts: int = Field(default=2, ge=0, le=5)
 
