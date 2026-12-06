@@ -57,7 +57,7 @@ async def analyze_document(
             log_event(logger, "ai.invalid_output", attempt=attempts, error_code="ai_invalid_output")
             messages = [*messages, build_repair_message(_summarise_errors(exc), "analysis")]
             continue
-        total_ms += meta.duration_ms
+        total_ms += meta.get("duration_ms", 0) if isinstance(meta, dict) else getattr(meta, "duration_ms", 0)
         try:
             result = AnalysisResult.model_validate(raw)
         except ValidationError as exc:
@@ -69,7 +69,7 @@ async def analyze_document(
                 build_repair_message(_summarise_errors(exc), "analysis"),
             ]
             continue
-        return result, AiCallMeta(model=meta.model, duration_ms=total_ms, attempts=attempts)
+        return result, AiCallMeta(model=meta.get("model", "") if isinstance(meta, dict) else getattr(meta, "model", ""), duration_ms=total_ms, attempts=attempts)
 
     raise AiInvalidOutputError(
         "AI analysis output could not be validated",
@@ -104,7 +104,7 @@ async def build_final_payload(
             log_event(logger, "ai.invalid_output", attempt=attempts, error_code="ai_invalid_output")
             messages = [*messages, build_repair_message(_summarise_errors(exc), "final")]
             continue
-        total_ms += meta.duration_ms
+        total_ms += meta.get("duration_ms", 0) if isinstance(meta, dict) else getattr(meta, "duration_ms", 0)
         try:
             payload = FinalPayload.model_validate(raw)
             payload.validate_against(template_schema)
@@ -117,7 +117,7 @@ async def build_final_payload(
                 build_repair_message(_summarise_errors(exc), "final"),
             ]
             continue
-        return payload, AiCallMeta(model=meta.model, duration_ms=total_ms, attempts=attempts)
+        return payload, AiCallMeta(model=meta.get("model", "") if isinstance(meta, dict) else getattr(meta, "model", ""), duration_ms=total_ms, attempts=attempts)
 
     raise AiInvalidOutputError(
         "AI final payload could not be validated",
