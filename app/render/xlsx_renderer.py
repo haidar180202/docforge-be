@@ -84,9 +84,14 @@ def render_xlsx(
     payload: FinalPayload,
     out_path: Path,
 ) -> Path:
+    workbook = None
     if template_path is not None and Path(template_path).exists():
-        workbook = load_workbook(str(template_path))
-    else:
+        try:
+            workbook = load_workbook(str(template_path))
+        except Exception:
+            workbook = None
+
+    if workbook is None:
         workbook = Workbook()
 
     if len(workbook.worksheets) == 1 and not any(
