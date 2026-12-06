@@ -1,0 +1,15 @@
+{
+  "id": "mock-1",
+  "object": "chat.completion",
+  "model": "mock",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"sections\": \"bukan-list\", \"tables\": []}"
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}

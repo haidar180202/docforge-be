@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+
+# Virtualenv / uv
+.venv/
+venv/
+uv.lock.bak
+
+# Test & lint caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Runtime data — never commit user documents
+var/
+*.db
+*.sqlite
+*.sqlite3
+smoke.db
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Local blackboard (team-internal)
+.opencode/team/

@@ -1,0 +1,15 @@
+{
+  "id": "mock-1",
+  "object": "chat.completion",
+  "model": "mock",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"document_title\": \"Laporan Triwulan\", \"sections\": [{\"heading\": \"Ringkasan\", \"paragraphs\": [\"Pendapatan tumbuh stabil.\"], \"bullets\": [\"Item A\", \"Item B\"], \"table_ref\": null}, {\"heading\": \"Detail\", \"paragraphs\": [\"Rincian ada pada tabel di bawah.\"], \"bullets\": [], \"table_ref\": \"Sheet1\"}], \"tables\": [{\"name\": \"Sheet1\", \"columns\": [\"Item\", \"Amount\"], \"rows\": [[\"A\", 100], [\"B\", 200]]}], \"key_values\": [{\"label\": \"Disusun oleh\", \"value\": \"Tim Keuangan\", \"target_ref\": null}, {\"label\": \"Total\", \"value\": \"300\", \"target_ref\": \"Sheet1!D2\"}], \"notes\": [\"Angka bersifat ilustratif.\"]}"
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}

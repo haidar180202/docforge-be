@@ -1,0 +1,15 @@
+{
+  "id": "mock-1",
+  "object": "chat.completion",
+  "model": "mock",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"proposed_mapping\": [{\"target\": \"slides[0].placeholder:title\", \"source\": \"title\", \"transform\": null, \"note\": \"judul deck\"}, {\"target\": \"Sheet1!B2\", \"source\": \"amount\", \"transform\": \"currency_idr\", \"note\": null}], \"clarification_questions\": [{\"id\": \"q1\", \"question\": \"Format tanggal?\", \"kind\": \"date_format\", \"options\": [\"DD/MM/YYYY\", \"YYYY-MM-DD\"], \"default\": \"DD/MM/YYYY\"}], \"assumptions\": [\"Mata uang IDR\", \"Data hanya 1 halaman\"]}"
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}

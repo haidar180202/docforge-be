@@ -1,0 +1,15 @@
+{
+  "id": "mock-1",
+  "object": "chat.completion",
+  "model": "mock",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"proposed_mapping\": \"bukan-list\", \"clarification_questions\": [], \"assumptions\": \"harusnya list\"}"
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}
