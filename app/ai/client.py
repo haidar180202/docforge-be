@@ -132,3 +132,7 @@ class NineRouterClient:
         if cleaned.endswith("```"):
             cleaned = cleaned[:-3]
         return json.loads(cleaned.strip())
+
+
+def get_client() -> NineRouterClient:
+    return NineRouterClient()
