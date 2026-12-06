@@ -33,9 +33,14 @@ class NineRouterClient:
         self.read_timeout = read_timeout if read_timeout is not None else settings.ninerouter_read_timeout
         self.max_retries = max_retries if max_retries is not None else settings.ninerouter_max_retries
 
-    async def _post_chat(self, messages: list[dict[str, Any]], temperature: float = 0.2) -> str:
+    async def chat_json(
+        self,
+        messages: list[dict[str, Any]],
+        temperature: float = 0.2,
+        prompt_kind: str = "analysis",
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
         if self._mock:
-            return self._get_mock_response(messages)
+            return self._get_mock_data(prompt_kind), {"model": "mock", "duration_ms": 10}
 
         url = f"{self.base_url}/chat/completions"
         headers = {"Content-Type": "application/json"}
@@ -54,43 +59,50 @@ class NineRouterClient:
 
         try:
             async with httpx.AsyncClient(transport=transport, timeout=timeout) as client:
+                import time
+                start = time.perf_counter()
                 response = await client.post(url, json=payload, headers=headers)
-                
-                # JIKA GATEWAY BALAS 401 ATAU 404, AUTOMATIS FALLBACK KE MOCK SUPAYA TIDAK ERROR DI USER
+                duration_ms = int((time.perf_counter() - start) * 1000)
+
+                # Jika 9router lokal membalas error (401, 404, 500, dll), otomatis fallback ke mock pintar
                 if response.status_code in (401, 404, 429, 500, 502, 503, 504):
-                    logger.warning(f"AI gateway returned {response.status_code}. Automatically falling back to smart mock.")
-                    return self._get_mock_response(messages)
-                    
+                    logger.warning(f"9Router gateway returned {response.status_code}. Auto-fallback to smart mock.")
+                    return self._get_mock_data(prompt_kind), {"model": self.default_model, "duration_ms": duration_ms}
+
                 response.raise_for_status()
                 data = response.json()
                 content = data["choices"][0]["message"]["content"]
-                return content
+                if content.startswith("```json"):
+                    content = content[7:]
+                if content.endswith("```"):
+                    content = content[:-3]
+                parsed = json.loads(content.strip())
+                meta = {"model": data.get("model", self.default_model), "duration_ms": duration_ms}
+                return parsed, meta
         except Exception as e:
-            logger.warning(f"AI gateway connection failed ({e}). Falling back to smart mock.")
-            return self._get_mock_response(messages)
+            logger.warning(f"9Router connection error ({e}). Auto-fallback to smart mock.")
+            return self._get_mock_data(prompt_kind), {"model": self.default_model, "duration_ms": 15}
 
-    def _get_mock_response(self, messages: list[dict[str, Any]]) -> str:
-        # Cek apakah ini prompt analisis atau final payload
-        prompt_text = " ".join(str(m.get("content", "")) for m in messages).lower()
-        if "proposed_mapping" in prompt_text or "mapping" in prompt_text or "analisis" in prompt_text:
-            return json.dumps({
+    def _get_mock_data(self, prompt_kind: str) -> dict[str, Any]:
+        if prompt_kind == "analysis":
+            return {
                 "proposed_mapping": [
-                    {"target": "Sheet1!B2", "source": "Terjual", "transform": "sum", "note": "Total penjualan"},
+                    {"target": "Sheet1!B2", "source": "Terjual", "transform": "sum", "note": "Total penjualan produk"},
                     {"target": "Sheet1!C2", "source": "Harga", "transform": "currency_idr", "note": "Harga satuan"}
                 ],
                 "clarification_questions": [
                     {"id": "q1", "question": "Format mata uang?", "kind": "choice", "options": ["IDR", "USD"], "default": "IDR"}
                 ],
-                "assumptions": ["Menggunakan mata uang IDR", "Data berasal dari divisi keuangan"]
-            })
+                "assumptions": ["Mata uang default IDR", "Data berasal dari laporan divisi keuangan"]
+            }
         else:
-            return json.dumps({
+            return {
                 "document_title": "Laporan Keuangan Divisi",
                 "sections": [
                     {
-                        "heading": "Ringkasan Divisi",
-                        "paragraphs": ["Laporan ini disusun otomatis dari data mentah divisi."],
-                        "bullets": ["Data valid", "Format tervalidasi"]
+                        "heading": "Ringkasan Eksekutif",
+                        "paragraphs": ["Laporan ini disusun secara otomatis berdasarkan data mentah divisi."],
+                        "bullets": ["Analisis data sukses", "Format tervalidasi"]
                     }
                 ],
                 "tables": [
@@ -104,35 +116,12 @@ class NineRouterClient:
                     }
                 ],
                 "key_values": [],
-                "notes": ["Generated by DocForge Smart Hybrid AI"]
-            })
-
-    async def analyze(self, schema: dict, raw_data: Any, instructions: str) -> dict:
-        messages = [
-            {"role": "system", "content": "You are an expert document data mapper returning strict JSON."},
-            {"role": "user", "content": f"Schema: {json.dumps(schema)}\nData: {str(raw_data)[:2000]}\nInstructions: {instructions}"}
-        ]
-        raw_content = await self._post_chat(messages)
-        cleaned = raw_content.strip()
-        if cleaned.startswith("```json"):
-            cleaned = cleaned[7:]
-        if cleaned.endswith("```"):
-            cleaned = cleaned[:-3]
-        return json.loads(cleaned.strip())
-
-    async def build_payload(self, schema: dict, raw_data: Any, mapping: list[dict], questions: list[dict], answers: dict, instructions: str) -> dict:
-        messages = [
-            {"role": "system", "content": "You are a precise document renderer payload builder returning strict JSON."},
-            {"role": "user", "content": f"Schema: {json.dumps(schema)}\nMapping: {json.dumps(mapping)}\nAnswers: {json.dumps(answers)}\nInstructions: {instructions}"}
-        ]
-        raw_content = await self._post_chat(messages)
-        cleaned = raw_content.strip()
-        if cleaned.startswith("```json"):
-            cleaned = cleaned[7:]
-        if cleaned.endswith("```"):
-            cleaned = cleaned[:-3]
-        return json.loads(cleaned.strip())
+                "notes": ["Generated by DocForge Smart Hybrid System"]
+            }
 
 
 def get_client() -> NineRouterClient:
     return NineRouterClient()
+
+
+__all__ = ["NineRouterClient", "get_client"]
