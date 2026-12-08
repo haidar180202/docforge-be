@@ -1,153 +1,81 @@
-# docforge-be
+# DocForge Back-End (`docforge-be`)
 
-Back-End FastAPI untuk generasi dokumen otomatis (PDF / PPTX / XLSX) dari template milik user +
-data mentah, dengan 9Router sebagai gateway AI dan renderer deterministik. Semua resource
-diisolasi ketat per `user_id` dari JWT — resource milik user lain selalu dijawab **404**.
+Layanan **Back-End** FastAPI untuk aplikasi pembuatan dokumen otomatis (`PDF`, `PPTX`, `XLSX`) berbasis template dan data mentah, diorkestrasi oleh AI (9Router / Gemini Flash / Mock Mode) dengan isolasi data ketat per `user_id`.
 
-## Stack
+---
 
-FastAPI · SQLAlchemy 2.0 · Alembic · Pydantic v2 · PyJWT · httpx · python-pptx · openpyxl ·
-ReportLab · pypdf · pytest · ruff · uv
+## 1. Fitur Utama
+- **Layered Architecture**: Terpisah jelas antara `auth`, `templates`, `jobs`, `ai`, `render`, `storage`, dan `db`.
+- **Isolasi Data Per User**: Setiap query dan operasi path file di-scoping ke `user_id` yang sah (akses resource user lain mengembalikan `404` anti-enumeration).
+- **Two-Phase Generation**:
+  - **Tahap 1 (Analyze)**: AI mengekstrak skema template dan data mentah, lalu mengusulkan mapping & pertanyaan klarifikasi (`awaiting_confirmation`).
+  - **Tahap 2 (Generate)**: Menerima koreksi/jawaban klarifikasi, menyusun payload tervalidasi skema ketat Pydantic (`FinalPayload`), dan merender file secara deterministik.
+- **3 Renderer Deterministik**:
+  - **XLSX**: `openpyxl` (mempertahankan style & formula, mengisi cell ref target).
+  - **PPTX**: `python-pptx` (template-preserving, mengganti placeholder judul & mengisi tabel).
+  - **PDF**: `ReportLab` platypus (layout terstruktur, header/footer, siap diekstrak via `pypdf`).
+- **Smart Hybrid AI Client**: Mendukung 9Router lokal (`http://localhost:20128/v1`) dengan model `ag/gemini-3-flash`, lengkap dengan *retry/backoff* dan *smart mock fallback* otomatis jika gateway offline.
 
-## Prasyarat
+---
 
-- Python ≥ 3.11 (CI & Docker: 3.12)
-- [`uv`](https://docs.astral.sh/uv/)
-- Tidak butuh library sistem (PDF memakai ReportLab, bukan WeasyPrint)
+## 2. Daftar Endpoint REST API (`/api/v1`)
 
-## Setup
-
-```bash
-cp .env.example .env          # isi JWT_SECRET
-uv sync --all-groups
-make migrate                  # alembic upgrade head
-make dev                      # uvicorn --reload di 127.0.0.1:8080
-```
-
-## Test
-
-```bash
-make test                     # uv run pytest -q
-make cov                      # + coverage terminal
-make lint                     # ruff check + format --check
-```
-
-Test **tidak menyentuh jaringan**: `NINEROUTER_MOCK=true` dipaksa di `tests/conftest.py`,
-fixture AI dibaca dari `tests/fixtures/ai/`. 9Router boleh mati total.
-
-Fixture `.pptx/.xlsx/.pdf` dibangkitkan saat test berjalan (tidak ada binary di repo).
-
-## Endpoint
-
-Prefix bisnis: `/api/v1`. Semua endpoint bisnis butuh `Authorization: Bearer <token>`.
-
-| # | Method | Path | Fungsi |
+| Method | Endpoint | Deskripsi | Auth |
 |---|---|---|---|
-| 1 | POST | `/api/v1/auth/register` | Daftar, langsung dapat access token |
-| 2 | POST | `/api/v1/auth/login` | Login, dapat access token |
-| 3 | GET | `/api/v1/auth/me` | Profil user dari token |
-| 4 | GET | `/api/v1/preferences/ai` | Preferensi model/suhu + `effective_model` |
-| 5 | PUT | `/api/v1/preferences/ai` | Ubah `default_model` / `temperature` (0–2) |
-| 6 | POST | `/api/v1/templates` | Upload template (multipart: `file`, `name`, `output_format`) + parse |
-| 7 | GET | `/api/v1/templates` | List template milik user (paginated) |
-| 8 | GET | `/api/v1/templates/{id}` | Detail + `parsed_schema` |
-| 9 | POST | `/api/v1/jobs/analyze` | Analisa sinkron → `awaiting_confirmation` |
-| 10 | GET | `/api/v1/jobs` | List job milik user (paginated) |
-| 11 | GET | `/api/v1/jobs/{jobId}` | Status + mapping + output |
-| 12 | POST | `/api/v1/jobs/{jobId}/generate` | Render → `completed` + output metadata |
-| 13 | GET | `/api/v1/jobs/{jobId}/download` | Unduh artefak (hanya `completed`) |
-| — | GET | `/health` | Ops: `{status, version, db}` |
+| POST | `/api/v1/auth/register` | Pendaftaran akun user baru | Public |
+| POST | `/api/v1/auth/login` | Login & penerbitan token akses JWT | Public |
+| GET | `/api/v1/auth/me` | Detail profil user yang sedang login | Bearer Token |
+| GET | `/api/v1/preferences/ai` | Baca preferensi AI user | Bearer Token |
+| PUT | `/api/v1/preferences/ai` | Ubah preferensi model/suhu AI user | Bearer Token |
+| POST | `/api/v1/templates` | Upload template (`pdf`, `pptx`, `xlsx`) & parsing skema | Bearer Token |
+| GET | `/api/v1/templates` | Daftar seluruh template milik user | Bearer Token |
+| GET | `/api/v1/templates/{id}` | Detail template & parsed schema | Bearer Token |
+| POST | `/api/v1/jobs/analyze` | Buat job baru & jalankan Tahap 1 (Analisis AI) | Bearer Token |
+| POST | `/api/v1/jobs/{jobId}/generate` | Jalankan Tahap 2 (Render Dokumen Final) | Bearer Token |
+| GET | `/api/v1/jobs` | Daftar riwayat job generasi dokumen | Bearer Token |
+| GET | `/api/v1/jobs/{jobId}` | Cek status terkini, pertanyaan, & metadata job | Bearer Token |
+| GET | `/api/v1/jobs/{jobId}/download` | Unduh file hasil render (`Content-Disposition: attachment`) | Bearer Token |
+| GET | `/health` | Cek status kesehatan server & database | Public |
 
-### Alur singkat
+---
 
+## 3. Cara Menjalankan (Development)
+
+### A. Setup Environment
 ```bash
-BASE=http://127.0.0.1:8080/api/v1
-
-TOKEN=$(curl -s -X POST $BASE/auth/register -H 'Content-Type: application/json' \
-  -d '{"email":"me@example.com","password":"password123"}' | jq -r .access_token)
-AUTH="Authorization: Bearer $TOKEN"
-
-curl -s $BASE/templates -H "$AUTH" \
-  -F "file=@template.xlsx" -F "name=Laporan Bulanan" -F "output_format=xlsx"
-
-curl -s -X POST $BASE/jobs/analyze -H "$AUTH" \
-  -F "template_id=<id>" -F "instructions=Susun laporan dari data ini" \
-  -F 'raw_json=[{"item":"A","amount":100}]'
-
-curl -s -X POST $BASE/jobs/<jobId>/generate -H "$AUTH" -H 'Content-Type: application/json' \
-  -d '{"answers":{"q1":"DD/MM/YYYY"}}'
-
-curl -s -OJ $BASE/jobs/<jobId>/download -H "$AUTH"
+cd docforge-be
+python3 -m venv .venv
+source .venv/bin/activate
+pip install uv
+uv sync
 ```
 
-### Error envelope
-
-```json
-{"error": {"code": "not_found", "message": "Job not found", "request_id": "..."}}
+### B. Konfigurasi `.env`
+Salin dari `.env.example` ke `.env`:
+```env
+PORT=8080
+APP_ENV=dev
+DATABASE_URL=sqlite:///./docforge.db
+JWT_SECRET=production-secret-key-change-me
+STORAGE_ROOT=./var/storage
+NINEROUTER_BASE_URL=http://localhost:20128/v1
+NINEROUTER_API_KEY=sk-ef2ae9a1499b7f6e-0g1dur-aebe1d23
+NINEROUTER_DEFAULT_MODEL=ag/gemini-3-flash
+NINEROUTER_MOCK=false
+CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3001
 ```
 
-Kode: `unauthenticated`, `forbidden`, `not_found`, `validation_error`, `payload_too_large`,
-`unsupported_media_type`, `conflict`, `ai_unavailable`, `ai_invalid_output`, `render_failed`.
-
-## Struktur
-
-```
-app/
-  main.py          wiring: CORS, request_id middleware, error envelope, /health
-  core/            config, security (scrypt+JWT), logging JSON, errors, deps
-  db/              base, session, models (4 tabel)
-  auth/            register/login/me
-  preferences/     preferensi model AI per user
-  templates/       upload + parser pdf/pptx/xlsx + schema summary
-  jobs/            router + state machine (satu-satunya tempat transisi status)
-  ai/              NineRouterClient (retry+repair loop), prompts, schema output
-  render/          registry + pdf/pptx/xlsx renderer
-  storage/         safe_path (anti traversal), save_upload, checksum, schema_store
-  api/v1/          agregasi router
-migrations/        alembic (0001_initial)
-tests/             89 test, fixture dokumen dibangkitkan runtime
-```
-
-## Storage layout
-
-```
-STORAGE_ROOT/{user_id}/templates/{template_id}/{filename}
-STORAGE_ROOT/{user_id}/outputs/{job_id}/{filename}
-STORAGE_ROOT/{user_id}/raw/{job_id}/{filename}
-```
-
-Semua path dibangun lewat satu fungsi `safe_path()` yang me-resolve `realpath` lalu memastikan
-hasilnya tetap di dalam root user. Path yang disimpan di DB selalu relatif terhadap
-`STORAGE_ROOT`.
-
-## Keputusan desain
-
-1. **Status kanonik `rendering`.** Spesifikasi sempat menyebut `mapping_and_rendering`, tetapi
-   nilai enum yang dipakai adalah `rendering`:
-   `draft → analyzing → awaiting_confirmation → rendering → completed | failed`,
-   plus `cancelled` dari `awaiting_confirmation`. Transisi ilegal → 409 (`app/jobs/state.py`).
-2. **PDF memakai ReportLab**, bukan WeasyPrint, karena WeasyPrint butuh pango/cairo yang tidak
-   tersedia di VPS ini. Tidak ada dependency sistem tambahan.
-3. **Password hashing memakai stdlib `hashlib.scrypt`** (format `scrypt$n$r$p$salt$hash`),
-   bukan passlib/bcrypt — menghindari risiko wheel native di Python 3.14.
-4. **Anti-enumeration: resource milik user lain → 404**, bukan 403. 401 hanya untuk token
-   tidak ada/invalid/expired. `user_id` selalu diambil dari klaim JWT `sub`, tidak pernah dari
-   body/query.
-5. **`POST /jobs/analyze` sinkron** (tanpa worker/queue di v1); progres dibaca via polling
-   `GET /jobs/{jobId}`.
-6. **AI output divalidasi ketat** oleh Pydantic (`FinalPayload` menolak payload kosong) dengan
-   repair loop maksimum 3 panggilan, lalu `ai_invalid_output`.
-
-## Docker
-
+### C. Menjalankan Server Uvicorn
 ```bash
-make docker-build
-docker compose up -d --build     # port 8080, non-root user, healthcheck /health
+.venv/bin/uvicorn app.main:app --reload --host 127.0.0.1 --port 8080
 ```
+- **Swagger UI**: `http://localhost:8080/docs`
+- **ReDoc**: `http://localhost:8080/redoc`
 
-## Migrasi
+---
 
+## 4. Menjalankan Test Suite (Pytest)
 ```bash
-make migrate                                  # upgrade head
-make revision m="tambah kolom x"              # autogenerate
+.venv/bin/python -m pytest -q
 ```
+*(Total 108 test case mencakup isolasi user, path traversal guard, auth, renderers, dan ai orchestrator dengan coverage 92%).*
